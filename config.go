@@ -157,14 +157,21 @@ func serverEntry(model map[string]any, client, server string) (map[string]any, e
 	if entry == nil {
 		return nil, fmt.Errorf("server registration was not found")
 	}
+	if err := validateStdioEntry(entry); err != nil {
+		return nil, err
+	}
+	return entry, nil
+}
+
+func validateStdioEntry(entry map[string]any) error {
 	if entry["url"] != nil {
-		return nil, fmt.Errorf("only stdio registrations can be wrapped")
+		return fmt.Errorf("only stdio registrations can be wrapped")
 	}
 	command, ok := entry["command"].(string)
 	if !ok || command == "" {
-		return nil, fmt.Errorf("stdio command must be a nonempty string")
+		return fmt.Errorf("stdio command must be a nonempty string")
 	}
-	return entry, nil
+	return nil
 }
 
 func entryArgs(entry map[string]any) ([]string, bool, error) {
@@ -372,11 +379,7 @@ func manageRegistrationWithWrite(action string, requested registration, stateDir
 				}
 			}
 		}
-		changes["command"] = reg.Relay
-		changes["args"] = stringsToAny(append([]string{reg.Command}, reg.Args...))
-		for name, value := range reg.Managed {
-			changes["env."+name] = value
-		}
+		changes = wrapEntryChanges(reg.Command, reg.Args, reg.Relay, reg.Managed)
 	}
 	if action == "unwrap" && reg.HadEnv != nil && !*reg.HadEnv {
 		remaining := len(env)

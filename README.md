@@ -4,7 +4,7 @@ A small stdio MCP relay that starts the real server when it is needed. Recorded
 initialization and listings let unused servers stay asleep. Once started, the
 server stays alive by default, preserving its in-memory session state.
 
-Version 0.3.2 is a Linux trial build. Real-client acceptance for this version is
+Version 0.4.0 is a Linux trial build. Real-client acceptance for this version is
 pending. A license has not been selected yet.
 
 Source: https://github.com/kitepon/mcp-lazy
@@ -42,6 +42,41 @@ name, environment, working directory and other client settings.
 Options and `--` are optional. This allows registrations whose existing doctor
 checks the first argument as a file. Environment settings work without adding
 relay options to `args`.
+
+## Transform one registration without writing files
+
+Registrars that own their CLI configuration files can convert a direct stdio
+entry before saving it:
+
+```sh
+printf '%s\n' '{"command":"node","args":["/path/server.mjs"],"env":{"KEEP":"value"}}' |
+  mcp-lazy wrap-entry --json --relay /absolute/path/to/mcp-lazy \
+    --env MCP_LAZY_CACHE_DIR=/absolute/path/to/cache \
+    --env MCP_LAZY_IDLE_STOP=0
+```
+
+`wrap-entry --json` reads exactly one JSON entry object from stdin and writes
+one JSON entry plus newline to stdout. It puts the relay in `command`, prepends
+the original command to `args`, merges explicit `--env MCP_LAZY_NAME=value`
+overrides (last repeat wins), and preserves other entry fields, JSON numbers
+and environment values. Omitted args becomes an explicit array; without env
+overrides the original absent/null/empty env shape is kept. `--relay` defaults
+to this executable; the path is resolved to absolute and must name an existing
+executable regular file, matching `config wrap`.
+
+It writes no files, cache, locks, registration metadata or backups, and starts
+no MCP server. The caller owns persistence and rollback (re-apply the direct
+entry). Input must be stdio with a nonempty command, string args and string env
+values. Invalid JSON/fields, duplicate root/env keys, URLs and already relayed
+commands return nonzero with stderr and no transformed entry. The next call can
+use a corrected direct entry; an already relayed entry is never nested.
+As with the existing config commands, a command named `mcp-lazy*` is recognized
+as a relay. stdout contains the entry's env, so the caller must handle it as
+privately as the original registration.
+
+The [function and data-flow maps](docs/architecture/README.md) include the
+BellTeam caller contract. Version 0.4.0 adds this public transform; relay runtime
+behavior and the legacy config transaction interface stay unchanged.
 
 ## Configuration
 

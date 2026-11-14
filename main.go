@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "0.3.2"
+const version = "0.4.0"
 
 // cacheSchema changes whenever the cache file layout changes.
 const cacheSchema = 1
@@ -119,6 +119,9 @@ type relay struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "wrap-entry" {
+		os.Exit(wrapEntryCommand(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "config" {
 		os.Exit(configCommand(os.Args[2:]))
 	}
