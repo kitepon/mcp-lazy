@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "0.4.0"
+const version = "0.4.1"
 
 // cacheSchema changes whenever the cache file layout changes.
 const cacheSchema = 1
@@ -365,6 +365,28 @@ func (r *relay) run(stdin io.Reader) int {
 		defer r.stopWakeProbe()
 	}
 
+	// A client that leaves while the answers to the handshake or a listing are still
+	// pending must not throw the server's work away: wait for them, bounded by the
+	// start timeout, so one early-leaving probe still fills the cache.
+	var leaveTimer *time.Timer
+	var leaveTick <-chan time.Time
+	defer func() {
+		if leaveTimer != nil {
+			leaveTimer.Stop()
+		}
+	}()
+	leave := func() bool {
+		if leaveTick != nil || !r.pendingLearn() {
+			r.stopChild()
+			return true
+		}
+		r.log("client left; waiting up to %s for the pending answers to be recorded", r.startTimeout)
+		r.detachClient()
+		leaveTimer = time.NewTimer(r.startTimeout)
+		leaveTick = leaveTimer.C
+		return false
+	}
+
 	var idle <-chan time.Time
 	var idleTimer *time.Timer
 	touch := func() {
@@ -380,6 +402,10 @@ func (r *relay) run(stdin io.Reader) int {
 	}
 
 	for {
+		if leaveTick != nil && !r.pendingLearn() {
+			r.stopChild()
+			return 0
+		}
 		select {
 		case line, ok := <-clientLines:
 			if !ok {
@@ -445,11 +471,18 @@ func (r *relay) run(stdin io.Reader) int {
 					clientLines = nil
 				}
 			}
+			clientDone = nil
+			if leave() {
+				return 0
+			}
+		case <-leaveTick:
+			r.log("pending answers were not recorded within %s", r.startTimeout)
 			r.stopChild()
 			return 0
 		case <-signals:
-			r.stopChild()
-			return 0
+			if leave() {
+				return 0
+			}
 		}
 	}
 }
@@ -983,6 +1016,30 @@ func (r *relay) stopChild() {
 		r.log("server did not exit after SIGKILL")
 		os.Exit(1)
 	}
+}
+
+// pendingLearn reports whether the running server still owes an answer that
+// would be recorded in the cache: the handshake or a plain first-page listing.
+func (r *relay) pendingLearn() bool {
+	if !r.running {
+		return false
+	}
+	if r.starting || len(r.checkIDs) != 0 || len(r.early) != 0 {
+		return true
+	}
+	for id, method := range r.inflight {
+		if method == "initialize" || (listMethods[method] && !r.uncacheable[id]) {
+			return true
+		}
+	}
+	return false
+}
+
+// detachClient drops what the server would still send to a client that is gone.
+func (r *relay) detachClient() {
+	r.outMu.Lock()
+	defer r.outMu.Unlock()
+	r.out = bufio.NewWriter(io.Discard)
 }
 
 func (r *relay) beginStartup() {

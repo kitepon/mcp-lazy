@@ -147,6 +147,9 @@ func fakeServer() {
 					note("hang list")
 					continue
 				}
+				if delay, _ := strconv.Atoi(os.Getenv("FAKE_LIST_DELAY_MS")); delay > 0 {
+					time.Sleep(time.Duration(delay) * time.Millisecond)
+				}
 				if os.Getenv("FAKE_LIST_ERROR") == "1" {
 					send(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"error":{"code":-32000,"message":"list unavailable"}}`)
 					continue
@@ -811,5 +814,33 @@ func TestPagedListingIsLeftToTheServer(t *testing.T) {
 		if !plainListing(json.RawMessage(params)) {
 			t.Fatalf("%q is a plain first-page listing", params)
 		}
+	}
+}
+
+// A probe for a protocol revision with no recorded listings leaves before the
+// server answers; the answer must still be recorded so the next probe stays lazy.
+func TestClientLeavingEarlyStillRecordsPendingListing(t *testing.T) {
+	dir := t.TempDir()
+	probe := func() *client {
+		c := start(t, dir, []string{"FAKE_LIST_DELAY_MS=600"})
+		c.send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}`)
+		c.answer("1")
+		c.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+		c.send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
+		return c
+	}
+	first := probe()
+	first.in.Close() // leaves long before the 600 ms answer
+	first.close()    // mcp-lazy must exit cleanly once the listing is recorded
+	if !strings.Contains(first.serverLog(), "start") {
+		t.Fatal("the first probe must start the server")
+	}
+	os.Remove(first.log)
+	second := probe()
+	if m, _ := second.answer("2"); !strings.Contains(string(m["result"]), `"echo"`) {
+		t.Fatalf("second probe was not answered from the cache: %s", m["result"])
+	}
+	if log := second.serverLog(); log != "" {
+		t.Fatalf("second probe started the server: %s", log)
 	}
 }
