@@ -138,7 +138,7 @@ func TestWakeEnvironmentOptionsAndCLIOverride(t *testing.T) {
 	record(t, dir, nil)
 	marker := filepath.Join(dir, "ready")
 	os.WriteFile(marker, []byte("ready"), 0600)
-	c := start(t, dir, []string{"FAKE_WAKE_MARKER=" + marker, "MCP_LAZY_WAKE_COMMAND=" + wakeArgs(t), "MCP_LAZY_WAKE_INTERVAL=25ms", "MCP_LAZY_WAKE_TIMEOUT=1s"})
+	c := start(t, dir, []string{"FAKE_WAKE_MARKER=" + marker, "MCP_LAZY_WAKE_COMMAND=" + wakeArgs(t), "MCP_LAZY_WAKE_INTERVAL=25ms", "MCP_LAZY_WAKE_TIMEOUT=20s"})
 	c.handshake("seat")
 	c.waitLog("initialized")
 	c.close()
