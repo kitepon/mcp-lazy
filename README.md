@@ -4,7 +4,7 @@ A small stdio MCP relay that starts the real server when it is needed. Recorded
 initialization and listings let unused servers stay asleep. Once started, the
 server stays alive by default, preserving its in-memory session state.
 
-Version 0.4.0 is a Linux trial build. Real-client acceptance for this version is
+Version 0.4.1 is a Linux trial build. Real-client acceptance for this version is
 pending. A license has not been selected yet.
 
 Source: https://github.com/kitepon/mcp-lazy
@@ -75,8 +75,12 @@ as a relay. stdout contains the entry's env, so the caller must handle it as
 privately as the original registration.
 
 The [function and data-flow maps](docs/architecture/README.md) include the
-BellTeam caller contract. Version 0.4.0 adds this public transform; relay runtime
-behavior and the legacy config transaction interface stay unchanged.
+BellTeam caller contract. Version 0.4.0 adds this public transform. Version 0.4.1 changes relay runtime
+behavior in one way: a client that leaves (stdin EOF or a shutdown signal) while the
+handshake or a first-page listing is still pending no longer discards it; the server
+is kept until the answer is recorded, bounded by `-start-timeout`, so the next
+client of that protocol revision is served from the cache. The legacy config
+transaction interface is unchanged.
 
 ## Configuration
 
