@@ -41,7 +41,7 @@ func TestWakePredicateWaitsForInitializeAndRechecksUntilConditionMatches(t *test
 	record(t, dir, nil)
 	marker := filepath.Join(dir, "ready")
 	pidFile := filepath.Join(dir, "probe.pid")
-	c := start(t, dir, []string{"FAKE_WAKE_MARKER=" + marker, "FAKE_WAKE_PID=" + pidFile, "FAKE_SEAT=wake-seat"}, "--wake-command", wakeArgs(t), "--wake-interval", "30ms")
+	c := start(t, dir, []string{"FAKE_WAKE_MARKER=" + marker, "FAKE_WAKE_PID=" + pidFile, "FAKE_SEAT=wake-seat"}, "--wake-command", wakeArgs(t), "--wake-interval", "30ms", "--wake-timeout", "20s")
 	c.send(`{"jsonrpc":"2.0","id":0,"method":"ping"}`)
 	c.answer("0")
 	time.Sleep(100 * time.Millisecond)
