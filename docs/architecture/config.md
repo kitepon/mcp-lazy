@@ -8,7 +8,7 @@ saved metadata belong only to the legacy `config` path.
 
 | Caller | Input → transform → output | Source / owner |
 | --- | --- | --- |
-| A registrar that owns a CLI client's configuration (for example a host that registers MCP servers for several clients) | A raw stdio entry → public `wrap-entry --json --relay <relay path> --env MCP_LAZY_CACHE_DIR=<per-client cache dir> --env MCP_LAZY_IDLE_STOP=0` → the registrar's sole writer | The registrar owns the relay path, client env and which entries are wrapped. An entry it does not wrap is applied raw, as before. |
+| A registrar that owns a CLI client's configuration (for example a host that registers MCP servers for several clients) | A raw stdio entry → public `wrap-entry --json --relay <relay path> --env MCP_LAZY_CACHE_DIR=<per-client cache dir> --env MCP_LAZY_IDLE_STOP=<0 or a duration such as 10m>` → the registrar's sole writer | The registrar owns the relay path, client env and which entries are wrapped. An entry it does not wrap is applied raw, as before. |
 
 Callers that used the legacy `config wrap` API keep it; retiring that use belongs to
 the caller. This product does not change the caller's files or state.

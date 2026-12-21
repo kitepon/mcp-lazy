@@ -70,7 +70,8 @@ type cacheFile struct {
 
 type relay struct {
 	command      []string
-	cachePath    string
+	cachePath    string // empty: no cache directory, run uncached
+	cacheWarned  bool
 	idleStop     time.Duration
 	startTimeout time.Duration
 	startTimer   *time.Timer
@@ -197,17 +198,32 @@ func main() {
 		fs.Usage()
 		os.Exit(2)
 	}
+	if *logFile != "" { // invalid configuration exits 2 before the server starts
+		f, err := os.OpenFile(*logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mcp-lazy: cannot open log file: %v\n", err)
+			os.Exit(2)
+		}
+		f.Close()
+	}
+	// No shared temporary-directory fallback: another user could plant a cache there.
 	dir := *cacheDir
 	if dir == "" {
-		base, err := os.UserCacheDir()
-		if err != nil {
-			base = os.TempDir()
+		if base, err := os.UserCacheDir(); err == nil {
+			dir = filepath.Join(base, "mcp-lazy")
 		}
-		dir = filepath.Join(base, "mcp-lazy")
+	}
+	if dir == "" && *check {
+		fmt.Fprintln(os.Stderr, "mcp-lazy: --check needs a cache directory; no user cache directory is available, so set --cache-dir or MCP_LAZY_CACHE_DIR")
+		os.Exit(2)
+	}
+	cachePath := ""
+	if dir != "" {
+		cachePath = filepath.Join(dir, cacheKey(command)+".json")
 	}
 	r := &relay{
 		command:      command,
-		cachePath:    filepath.Join(dir, cacheKey(command)+".json"),
+		cachePath:    cachePath,
 		idleStop:     *idleStop,
 		startTimeout: *startTimeout,
 		wakeArgv:     wakeArgv, wakeInterval: *wakeInterval, wakeTimeout: *wakeTimeout,
@@ -235,6 +251,11 @@ func main() {
 				}
 			}
 		}
+	}
+	if cachePath == "" {
+		const warning = "no user cache directory is available; running without a cache (set --cache-dir or MCP_LAZY_CACHE_DIR)"
+		r.log("%s", warning)
+		fmt.Fprintln(os.Stderr, "mcp-lazy:", warning)
 	}
 	r.cache = loadCache(r.cachePath, command)
 	if *check {
@@ -300,7 +321,22 @@ func sameJSON(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(x, y)
 }
 
+// persistCache saves the cache for relay mode. A failure never stops the relay, but
+// the first one is reported, because without a cache every session starts the server.
+func (r *relay) persistCache() {
+	if err := r.saveCache(); err != nil {
+		r.log("cache not saved: %v", err)
+		if !r.cacheWarned {
+			r.cacheWarned = true
+			fmt.Fprintf(os.Stderr, "mcp-lazy: cache not saved; the server will start in every session: %v\n", err)
+		}
+	}
+}
+
 func (r *relay) saveCache() error {
+	if r.cachePath == "" { // no cache directory is available: relay runs uncached
+		return nil
+	}
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
@@ -864,7 +900,7 @@ func (r *relay) learnEarly(line []byte, m *message) {
 	key := earlyKey(&request)
 	if !sameJSON(r.cache.Before[key], answer) {
 		r.cache.Before[key] = answer
-		r.saveCache()
+		r.persistCache()
 	}
 	if stable := unsupportedDiscoveryKey(&request); stable != "" {
 		if isMethodNotFound(answer) {
@@ -872,7 +908,7 @@ func (r *relay) learnEarly(line []byte, m *message) {
 		} else {
 			delete(r.cache.Before, stable)
 		}
-		r.saveCache()
+		r.persistCache()
 	}
 }
 
@@ -887,7 +923,7 @@ func (r *relay) learn(method string, result json.RawMessage, skip bool) {
 		if !sameJSON(e.Initialize, result) {
 			e.Initialize = append(json.RawMessage{}, result...)
 			e.Lists = map[string]json.RawMessage{}
-			r.saveCache()
+			r.persistCache()
 		}
 	case listMethods[method] && !skip && r.entry() != nil:
 		var page struct {
@@ -899,7 +935,7 @@ func (r *relay) learn(method string, result json.RawMessage, skip bool) {
 		e := r.ensureEntry()
 		if !sameJSON(e.Lists[method], result) {
 			e.Lists[method] = append(json.RawMessage{}, result...)
-			r.saveCache()
+			r.persistCache()
 		}
 	}
 }
@@ -920,7 +956,7 @@ func (r *relay) handshakeDone(m *message) {
 	if changed {
 		r.log("the server's handshake differs from the recorded one, recording the new one")
 		e.Initialize = append(json.RawMessage{}, m.Result...)
-		r.saveCache()
+		r.persistCache()
 	}
 	r.writeChild([]byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`))
 	// Check the listings the client was served from the cache against the real ones.
@@ -957,7 +993,7 @@ func (r *relay) verifyList(method string, m *message) {
 	} else {
 		delete(e.Lists, method)
 	}
-	r.saveCache()
+	r.persistCache()
 	r.toClient([]byte(`{"jsonrpc":"2.0","method":"` + listChanged[method] + `"}`))
 }
 

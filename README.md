@@ -57,7 +57,7 @@ The relay does not require a Go runtime or contact the network at runtime.
 
 For a local build, run `go build -o mcp-lazy .` and check a server with
 `./mcp-lazy --check /absolute/path/to/node /absolute/path/to/server.mjs`.
-Run `mcp-lazy -help` for the three modes (relay, `wrap-entry`, `config`).
+Run `mcp-lazy -help` for the four modes (relay, `--check`, `wrap-entry`, `config`).
 
 To reproduce the distributed Linux amd64 executable, use a clean checkout of
 the release commit, Go 1.27.1, and these exact options:
@@ -136,15 +136,19 @@ POSIX execute bits on Windows. The legacy config transaction interface is unchan
 | --- | --- | --- |
 | `--start-timeout` | `MCP_LAZY_START_TIMEOUT` | `60s` |
 | `--idle-stop` | `MCP_LAZY_IDLE_STOP` | `0` (keep alive) |
-| `--cache-dir` | `MCP_LAZY_CACHE_DIR` | User cache directory + `/mcp-lazy` |
-| `--log-file` | `MCP_LAZY_LOG_FILE` | No file |
+| `--cache-dir` | `MCP_LAZY_CACHE_DIR` | User cache directory + `/mcp-lazy`; with no user cache directory the relay runs without a cache (one warning), and `--check` exits 2 |
+| `--log-file` | `MCP_LAZY_LOG_FILE` | No file; a file that cannot be opened exits 2 |
 | `--verbose` | `MCP_LAZY_VERBOSE` | `false` |
 | `--wake-command` | `MCP_LAZY_WAKE_COMMAND` | Disabled; JSON argv when set |
 | `--wake-interval` | `MCP_LAZY_WAKE_INTERVAL` | `5s` |
 | `--wake-timeout` | `MCP_LAZY_WAKE_TIMEOUT` | `1s` |
 
 An explicitly supplied flag overrides its environment variable. Invalid
-configuration exits with status 2 before starting the server. Startup timeout,
+configuration exits with status 2 before starting the server. If the cache
+cannot be saved (for example an unwritable directory), the relay keeps working,
+reports the first failure on stderr and in the log, and starts the server in every
+session until the directory is fixed. mcp-lazy never falls back to a shared
+temporary directory for the cache. Startup timeout,
 wake interval and wake timeout must be positive. Idle-stop accepts zero or a
 positive Go duration (`500ms`, `30s`, `2m`). Boolean values use Go's flag syntax,
 including `true` and `false`.
@@ -263,25 +267,14 @@ does not recover work before the client connects. The predicate must be safe to
 run repeatedly. Product-specific delivery ownership and recovery remain the
 predicate's responsibility; a matching condition alone does not prove delivery.
 
-## Aiterm process-count contract
+## Aiterm integration
 
-For Aiterm integration, the basename of the first argument in the relay's launch
-argv must start with `mcp-lazy`, ignoring case. Use that name in the MCP
-registration's `command` path, for example `mcp-lazy`, `mcp-lazy-0.3.0-7cdb9cc`
-or `mcp-lazy.exe`. Aiterm identifies the relay from the first word of `ps`'s
-command output; it does not inspect the filename on disk. An alias symlink with
-a different name or an intervening wrapper can prevent recognition.
+Facts below were checked against the Aiterm source (0.70.x), not against an older agreement.
 
-The real server and the wake-predicate process start as direct children of the
-relay. This argv naming rule and parent-child relationship are a compatibility
-contract: changes require prior coordination with Aiterm. Aiterm excludes only
-these direct children from the process count used to decide whether a seat can
-close. Grandchildren and further descendants are counted normally, including
-children started by a wake predicate. The relay itself retains Aiterm's usual
-treatment of processes present in the CLI's startup baseline.
+- **Registration recognition.** `aiterm-setup` keeps a registration whose `command` is an executable whose basename starts with `mcp-lazy` (ignoring case) and whose `args` wrap the direct command and arguments. Relay flags before `--` are allowed. It does not rewrite such a registration back to the direct one. Name the relay binary with that prefix (for example `mcp-lazy`, `mcp-lazy-0.4.2` or `mcp-lazy.exe`); an alias with another name is treated as an ordinary command. Aiterm never creates a relay registration; the registrar does.
+- **No process counting.** Since Aiterm 0.70.44, a seat's own work is only what runs under the harness's own command-execution shell. MCP servers and relays are not counted, so the relay's name and parent-child layout do not affect whether a seat can close.
+- **Wake predicate.** Aiterm ships a delivery-wake command that answers a relay's `--wake-command` (exit 0 wakes, 1 stays asleep). It does not start child processes.
 
-The contract describes the agreed Aiterm integration; confirm that the installed
-Aiterm version implements it. It does not guarantee delivery after a seat closes.
 Since 0.3.0, SIGHUP also stops the server's process group. A surviving, initialized
 relay can run a wake predicate; when all relays are gone, an external recovery
 mechanism is required. Delivery acceptance must cover both conditions.

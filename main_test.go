@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -259,6 +260,25 @@ type client struct {
 	log    string
 	cache  string
 	closed bool
+	stderr *lockedBuffer
+}
+
+// lockedBuffer collects the relay's stderr while the test reads it concurrently.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 func start(t *testing.T, dir string, env []string, flags ...string) *client {
@@ -271,12 +291,12 @@ func start(t *testing.T, dir string, env []string, flags ...string) *client {
 
 func startArgs(t *testing.T, dir string, env, args []string) *client {
 	t.Helper()
-	c := &client{t: t, log: filepath.Join(dir, "server.log"), cache: filepath.Join(dir, "cache"), lines: make(chan string, 64)}
+	c := &client{t: t, log: filepath.Join(dir, "server.log"), cache: filepath.Join(dir, "cache"), lines: make(chan string, 64), stderr: &lockedBuffer{}}
 	c.cmd = exec.Command(relayBinary, args...)
 	c.cmd.Dir = dir
 	c.cmd.Env = append(os.Environ(), "MCP_LAZY_FAKE_SERVER=1", "FAKE_LOG="+c.log)
 	c.cmd.Env = append(c.cmd.Env, env...)
-	c.cmd.Stderr = os.Stderr
+	c.cmd.Stderr = io.MultiWriter(os.Stderr, c.stderr)
 	var err error
 	if c.in, err = c.cmd.StdinPipe(); err != nil {
 		t.Fatal(err)

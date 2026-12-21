@@ -2,6 +2,8 @@
 
 ## 0.4.2
 
+- A cache that cannot be saved is reported once on stderr and in the log (the relay keeps working); an unopenable `--log-file` exits 2; the shared temporary-directory cache fallback is removed (no user cache directory: run uncached with a warning, `--check` exits 2).
+- The Aiterm section of the README describes the current registration-recognition contract; the Go toolchain is pinned to 1.27.1 in `go.mod`.
 - Help (`-help`, `help`, `config -help`, `wrap-entry -help`) prints usage to stdout and exits 0; usage lists `wrap-entry` and `config`.
 - `config`, `wrap-entry` and `--check` name the real reason for a rejected invocation and never echo an `--env` value.
 - The relay-executable check no longer requires POSIX execute bits on Windows.

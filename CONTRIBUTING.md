@@ -4,12 +4,12 @@ Thanks for helping. mcp-lazy is a small tool; changes should stay small and keep
 
 ## Setup
 
-- Go 1.27.1 (see `go.mod`).
+- Go 1.27.1 (pinned by the `toolchain` line in `go.mod`).
 - `go build -o mcp-lazy .` builds the relay.
 
 ## Before you open a pull request
 
-- Run `go vet ./...` and `go test -race ./...`. CI runs the same checks on every pull request and on pushes to `main`.
+- Run `go vet ./...` and `MCP_LAZY_TEST_RACE=1 go test -race ./...`. CI runs the same checks on every pull request and on pushes to `main`.
 - Add or update a test for any behavior you change. Tests build the real executable and use isolated temporary directories.
 - If you change a command-line behavior, a public contract or a data flow, update `README.md`, `README.ja.md` and `docs/architecture/` in the same pull request.
 
