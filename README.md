@@ -1,6 +1,6 @@
 ![mcp-lazy: a quiet relay keeps sleeping servers ready to wake on signal](https://raw.githubusercontent.com/kitepon/mcp-lazy/main/.github/og.png)
 
-*A quiet relay keeps sleeping servers ready to wake on signal.*
+*This image represents a quiet nocturnal relay watchpost waking only the single workshop called by a signal while neighboring servers stay peacefully dormant.*
 
 # mcp-lazy
 
