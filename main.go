@@ -61,7 +61,6 @@ type entry struct {
 
 type cacheFile struct {
 	Schema  int               `json:"schema"`
-	Command []string          `json:"command"`
 	Entries map[string]*entry `json:"entries"`
 	// Before maps a request a client makes ahead of initialize (server/discover)
 	// to the response the server gave, as {"result":...} or {"error":...}.
@@ -260,7 +259,7 @@ func main() {
 		r.log("%s", warning)
 		fmt.Fprintln(os.Stderr, "mcp-lazy:", warning)
 	}
-	r.cache = loadCache(r.cachePath, command)
+	r.cache = loadCache(r.cachePath)
 	if *check {
 		r.out = bufio.NewWriter(io.Discard)
 		if err := r.runCheck(); err != nil {
@@ -294,8 +293,10 @@ func cacheKey(command []string) string {
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
-func loadCache(path string, command []string) *cacheFile {
-	fresh := &cacheFile{Schema: cacheSchema, Command: command, Entries: map[string]*entry{}, Before: map[string]json.RawMessage{}}
+// loadCache treats the file as untrusted input: anything that is not what a relay writes is
+// dropped, so the entry is learned again from the server.
+func loadCache(path string) *cacheFile {
+	fresh := &cacheFile{Schema: cacheSchema, Entries: map[string]*entry{}, Before: map[string]json.RawMessage{}}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fresh
@@ -304,11 +305,31 @@ func loadCache(path string, command []string) *cacheFile {
 	if json.Unmarshal(data, &c) != nil || c.Schema != cacheSchema || c.Entries == nil {
 		return fresh
 	}
-	c.Command = command
+	for key, e := range c.Entries {
+		if e == nil || !jsonObject(e.Initialize) {
+			delete(c.Entries, key)
+			continue
+		}
+		for method, list := range e.Lists {
+			if !listMethods[method] || !jsonObject(list) {
+				delete(e.Lists, method)
+			}
+		}
+	}
+	for key, answer := range c.Before {
+		if !jsonObject(answer) {
+			delete(c.Before, key)
+		}
+	}
 	if c.Before == nil {
 		c.Before = map[string]json.RawMessage{}
 	}
 	return &c
+}
+
+func jsonObject(raw json.RawMessage) bool {
+	var object map[string]json.RawMessage
+	return json.Unmarshal(raw, &object) == nil && object != nil
 }
 
 // sameJSON compares two JSON texts by value. The cache file is re-encoded when it
@@ -1002,7 +1023,8 @@ func (r *relay) handshakeDone(m *message) {
 	for method := range e.Lists {
 		id := fmt.Sprintf("mcp-lazy-check-%d-%s", r.spawns, method)
 		r.checkIDs[id] = method
-		r.writeChild([]byte(`{"jsonrpc":"2.0","id":"` + id + `","method":"` + method + `"}`))
+		quoted, _ := json.Marshal(method)
+		r.writeChild([]byte(`{"jsonrpc":"2.0","id":"` + id + `","method":` + string(quoted) + `}`))
 	}
 	for _, line := range r.queue {
 		r.writeChild(line)
