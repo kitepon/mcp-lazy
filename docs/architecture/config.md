@@ -1,28 +1,20 @@
 # Registration functions and data flow
 
-Canonical detail reached from [the overall map](README.md). Owner: Leona.
+Canonical detail reached from [the overall map](README.md).
 The public boundary is argv plus stdin/stdout; client configuration files and
 saved metadata belong only to the legacy `config` path.
 
 ## Caller contract
 
-Leviathan accepted this diagram scope on 2026-11-14. Molly agreed the caller
-in BellTeam PR #1396 head `35c8bc23`, "Transform step (mcp-lazy, Leona)",
-before implementation:
-
 | Caller | Input → transform → output | Source / owner |
 | --- | --- | --- |
-| BellTeam CLI registration, per client | E2 product marked `wrap:'mcp-lazy'` (today Approval Box raw E1 `approval-box` for claude/cursor/codex/grok) → public `wrap-entry --json --relay <BellTeam relay path> --env MCP_LAZY_CACHE_DIR=$HOME/.cache/mcp-lazy/approval-box-<client> --env MCP_LAZY_IDLE_STOP=0` → BellTeam sole writer | BellTeam owns image relay path, seat HOME, client env, and Aiterm >= 0.51.0 gate. Below that version it applies raw E1 without transformation, as today. |
+| A registrar that owns a CLI client's configuration (for example a host that registers MCP servers for several clients) | A raw stdio entry → public `wrap-entry --json --relay <relay path> --env MCP_LAZY_CACHE_DIR=<per-client cache dir> --env MCP_LAZY_IDLE_STOP=0` → the registrar's sole writer | The registrar owns the relay path, client env and which entries are wrapped. An entry it does not wrap is applied raw, as before. |
 
-Current caller (Leviathan's verified inventory): bot-7b140b27
-`environment/setup.sh` → `integrations/mcp-lazy/reapply-approval-box.sh` →
-`config wrap` for `approval-box` on four clients, with those per-client env
-values and the Aiterm gate. Retiring that script, its setup lines, and its
-`integrations/mcp-lazy/state` belongs to that Bot's owner after Molly's E2
-equality receipt. This product does not change those files or that state.
+Callers that used the legacy `config wrap` API keep it; retiring that use belongs to
+the caller. This product does not change the caller's files or state.
 
 The new command owns only transformation. Rollback is the caller ceasing to
-wrap and re-applying the raw E1 entry; it does not call mcp-lazy unwrap or use
+wrap and re-applying the raw entry; it does not call mcp-lazy unwrap or use
 legacy metadata. The old config wrap/unwrap API stays available to other users.
 
 ## Functions and callers
@@ -48,7 +40,7 @@ legacy metadata. The old config wrap/unwrap API stays available to other users.
    Validate command, args array of strings and env object of strings; reject
    ambiguous duplicate root/env fields. Existing recognizable relay commands
    are rejected (nonzero exit, empty stdout) to prevent wrong-target nesting.
-   Self-exit: the next configure supplies the unwrapped E1 entry again.
+   Self-exit: the next configure supplies the unwrapped entry again.
 4. Shared pure helper returns command/args/managed-env field values. Apply to the
    in-memory entry, preserving unknown fields and original env values except
    explicit overrides. Omitted args becomes an explicit argv array. Without

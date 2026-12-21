@@ -4,16 +4,23 @@ A small stdio MCP relay that starts the real server when it is needed. Recorded
 initialization and listings let unused servers stay asleep. Once started, the
 server stays alive by default, preserving its in-memory session state.
 
-Version 0.4.1. Linux amd64 is the tested platform; macOS and Windows are
+Version 0.4.2. Linux amd64 is the tested platform; macOS and Windows are
 cross-built only (see Platform limits). License: MIT.
 
 Source: https://github.com/kitepon/mcp-lazy
+
+Aiterm and Approval Box are other kitepon products that mcp-lazy is deployed with;
+the relay itself does not depend on them.
 
 ## Build and run
 
 Requires Go 1.27.1. TOML configuration editing uses
 `github.com/pelletier/go-toml/v2` v2.4.3, pinned in `go.mod` and `go.sum`.
 The relay does not require a Go runtime or contact the network at runtime.
+
+For a local build, run `go build -o mcp-lazy .` and check a server with
+`./mcp-lazy --check /absolute/path/to/node /absolute/path/to/server.mjs`.
+Run `mcp-lazy -help` for the three modes (relay, `wrap-entry`, `config`).
 
 To reproduce the distributed Linux amd64 executable, use a clean checkout of
 the release commit, Go 1.27.1, and these exact options:
@@ -75,12 +82,16 @@ as a relay. stdout contains the entry's env, so the caller must handle it as
 privately as the original registration.
 
 The [function and data-flow maps](docs/architecture/README.md) include the
-BellTeam caller contract. Version 0.4.0 adds this public transform. Version 0.4.1 changes relay runtime
+registrar caller contract. Version 0.4.0 adds this public transform. Version 0.4.1 changes relay runtime
 behavior in one way: a client that leaves (stdin EOF or a shutdown signal) while the
 handshake or a first-page listing is still pending no longer discards it; the server
 is kept until the answer is recorded, bounded by `-start-timeout`, so the next
-client of that protocol revision is served from the cache. The legacy config
-transaction interface is unchanged.
+client of that protocol revision is served from the cache. Version 0.4.2 changes
+only the command-line text and exit codes: `-help`, `help`, `config -help` and
+`wrap-entry -help` print usage to stdout and exit 0; usage lists `wrap-entry` and
+`config`; `config` and `wrap-entry` name the real reason for a rejected invocation
+(never echoing an `--env` value); and relay-executable checks no longer require
+POSIX execute bits on Windows. The legacy config transaction interface is unchanged.
 
 ## Configuration
 
@@ -265,7 +276,8 @@ mcp-lazy config unwrap --client claude --file /absolute/path/to/config.json \
   --server example --state-dir /absolute/path/to/registration-state
 ```
 
-The relay path defaults to this executable. Use `--relay /absolute/path/to/new`
+If `--state-dir` is omitted, registration metadata and backups go under
+`<user config dir>/mcp-lazy/registrations`. The relay path defaults to this executable. Use `--relay /absolute/path/to/new`
 to select or upgrade it. Each `--env MCP_LAZY_NAME=value` sets a managed relay
 option. Reapply is idempotent and never adds a second wrapper. If setup restored a
 direct registration, reapply adopts its latest command and arguments before
