@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml/badge.svg)](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/kitepon/mcp-lazy)](LICENSE)
-![Go 1.27.1](https://img.shields.io/badge/Go-1.27.1-00ADD8)
+![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8)
 
 [English](README.md) · **日本語**
 
@@ -49,7 +49,7 @@ flowchart LR
 
 ## ビルドと実行
 
-Go 1.27.1 が必要です。手元でビルドして、サーバーを確認します。
+Go 1.27.5 が必要です。手元でビルドして、サーバーを確認します。
 
 ```sh
 go build -o mcp-lazy .
