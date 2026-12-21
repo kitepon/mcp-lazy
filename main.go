@@ -101,6 +101,7 @@ type relay struct {
 	childWrites chan []byte
 	outbox      [][]byte // lines for the server not yet handed to the writer; owned by the event loop
 	outboxBytes int
+	queueBytes  int // bytes in queue
 	writeErrors chan error
 	writeStop   chan struct{}
 	stopping    bool
@@ -498,13 +499,13 @@ func (r *relay) run(stdin io.Reader) int {
 		case <-r.startTick:
 			r.log("startup exceeded %s", r.startTimeout)
 			r.failInflight("mcp-lazy: server startup timed out after " + r.startTimeout.String())
-			r.queue = nil
+			r.clearQueue()
 			r.checkIDs = map[string]string{}
 			r.starting = false
 			r.discardChild = true
 			r.stopChild()
 		case <-idle:
-			if r.running && !r.starting && len(r.inflight) == 0 && len(r.serverInflight) == 0 && r.entry() != nil {
+			if r.running && !r.starting && len(r.outbox) == 0 && len(r.inflight) == 0 && len(r.serverInflight) == 0 && r.entry() != nil {
 				r.log("idle for %s, stopping the server", r.idleStop)
 				r.stopChild()
 			} else {
@@ -739,6 +740,7 @@ func (r *relay) forward(line []byte, m *message) {
 		}
 	}
 	r.queue = append(r.queue, line)
+	r.queueBytes += len(line)
 }
 
 func (r *relay) startChild(replayHandshake bool) error {
@@ -841,7 +843,11 @@ const (
 )
 
 func (r *relay) backlogged() bool {
-	return len(r.outbox) >= outboxHighLines || r.outboxBytes >= outboxHighBytes
+	return len(r.outbox)+len(r.queue) >= outboxHighLines || r.outboxBytes+r.queueBytes >= outboxHighBytes
+}
+
+func (r *relay) clearQueue() {
+	r.queue, r.queueBytes = nil, 0
 }
 
 // nextWrite is the select arm that feeds the writer: both are nil while there is nothing to send.
@@ -979,7 +985,7 @@ func (r *relay) handshakeDone(m *message) {
 	if len(m.Result) == 0 {
 		r.log("the server refused the replayed handshake")
 		r.failInflight("mcp-lazy: the server refused the handshake")
-		r.queue = nil
+		r.clearQueue()
 		r.discardChild = true
 		r.stopChild()
 		return
@@ -1001,7 +1007,7 @@ func (r *relay) handshakeDone(m *message) {
 	for _, line := range r.queue {
 		r.writeChild(line)
 	}
-	r.queue = nil
+	r.clearQueue()
 	r.finishStartupIfReady()
 }
 
@@ -1051,7 +1057,7 @@ func (r *relay) childExited(err error) {
 	r.childWrites, r.writeErrors = nil, nil
 	r.outbox, r.outboxBytes = nil, 0
 	r.running, r.starting, r.cmd, r.childIn = false, false, nil, nil
-	r.queue = nil
+	r.clearQueue()
 	r.checkIDs = map[string]string{}
 	r.serverInflight = map[string]bool{}
 	r.failInflight("mcp-lazy: the server exited before answering")
@@ -1076,21 +1082,23 @@ func (r *relay) stopChild() {
 	defer func() { r.stopping = false }()
 	r.endStartup()
 	cmd := r.cmd
-	// Hand over what the writer can still take, then the end marker, so a graceful stop
-	// delivers the queued lines; a writer that is not reading gets its pipe closed.
-	for len(r.outbox) > 0 {
-		select {
-		case r.childWrites <- r.outbox[0]:
-			r.wrote()
-			continue
-		default:
-		}
-		break
-	}
-	select {
-	case r.childWrites <- nil:
-	default:
+	if r.discardChild {
+		// Lines for a server whose calls were already failed are not delivered; closing the pipe
+		// unblocks a writer stuck on a server that does not read.
+		r.outbox, r.outboxBytes = nil, 0
 		r.childIn.Close()
+	} else {
+		// Graceful: hand over what fits, then close the channel; the writer drains it in order and
+		// closes stdin itself. shortcut: lines beyond the channel's 64 slots are dropped, only reachable after the client left.
+		for len(r.outbox) > 0 && len(r.childWrites) < cap(r.childWrites) {
+			r.childWrites <- r.outbox[0]
+			r.wrote()
+		}
+		r.outbox, r.outboxBytes = nil, 0
+		if r.childWrites != nil {
+			close(r.childWrites)
+			r.childWrites = nil
+		}
 	}
 	if r.waitChild(250 * time.Millisecond) {
 		return

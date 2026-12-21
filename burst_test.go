@@ -75,6 +75,21 @@ func TestServerThatNeverReadsStillTimesOutCleanlyUnderABurst(t *testing.T) {
 	}
 }
 
+func TestStartupQueueCountsTowardsBackpressure(t *testing.T) {
+	r := &relay{}
+	for i := 0; i < outboxHighLines; i++ {
+		r.queue = append(r.queue, []byte("x"))
+		r.queueBytes++
+	}
+	if !r.backlogged() {
+		t.Fatal("lines queued for the handshake must pause the client too")
+	}
+	r.clearQueue()
+	if r.backlogged() || r.queueBytes != 0 {
+		t.Fatal("clearQueue must reset the count")
+	}
+}
+
 func TestOutboxKeepsOrderAndAccountsBytes(t *testing.T) {
 	r := &relay{childWrites: make(chan []byte, 1)}
 	for i := 0; i < outboxHighLines; i++ {
