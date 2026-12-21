@@ -1,16 +1,53 @@
+![mcp-lazy: a quiet relay keeps sleeping servers ready to wake on signal](https://raw.githubusercontent.com/kitepon/mcp-lazy/main/.github/og.png)
+
+*A quiet relay keeps sleeping servers ready to wake on signal.*
+
 # mcp-lazy
 
-A small stdio MCP relay that starts the real server when it is needed. Recorded
-initialization and listings let unused servers stay asleep. Once started, the
-server stays alive by default, preserving its in-memory session state.
+[![CI](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml/badge.svg)](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/kitepon/mcp-lazy)](LICENSE)
+![Go 1.27.1](https://img.shields.io/badge/Go-1.27.1-00ADD8)
+
+**English** · [日本語](README.ja.md)
+
+[Quick Start](#build-and-run) · [Modes & Config](#modes-and-safety-defaults) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/kitepon/mcp-lazy/releases) · [License](LICENSE)
+
+> **A stdio MCP relay that starts the real server only when it is needed.**
+>
+> - One small Go binary (about 4 MB), no runtime and no network listener.
+> - Recorded `initialize` and listings answer the client from a cache, so unused servers stay asleep.
+> - The real server starts on the first `tools/call` (or when a wake predicate says so), in its own process group, and is cleaned up with it.
+> - Registration backups and metadata are written with mode 0600.
+
+Built and maintained by [Quo](https://x.com/QLyun35332) at [kitepon.dev](https://kitepon.dev/en).
 
 Version 0.4.2. Linux amd64 is the tested platform; macOS and Windows are
-cross-built only (see Platform limits). License: MIT.
-
-Source: https://github.com/kitepon/mcp-lazy
+cross-built only (see [Platform limits](#platform-limits)). License: MIT.
 
 Aiterm and Approval Box are other kitepon products that mcp-lazy is deployed with;
 the relay itself does not depend on them.
+
+## How it works
+
+```mermaid
+flowchart LR
+  C["AI CLI (stdio)"] --> R["mcp-lazy relay"]
+  R -->|"initialize / tools list"| K[("recorded cache")]
+  K -->|"answered locally"| C
+  R -->|"first tools/call or wake predicate"| S["real MCP server (own process group)"]
+  S <-->|"plain pipe once started"| C
+```
+
+## Modes and safety defaults
+
+| Mode | Command | What it does | Safety defaults |
+| --- | --- | --- | --- |
+| Relay | `mcp-lazy [flags] -- <command> [args...]` | Sits between the client and a stdio server; serves recorded answers; starts the server on demand | No network listener; the server runs in its own process group and is stopped with the relay |
+| Check | `mcp-lazy --check <command> [args...]` | Starts the server once, records its listings, prints a JSON report | Never calls a tool; a failed check keeps the previous cache |
+| Wrap entry | `mcp-lazy wrap-entry --json` | Converts one stdio registration entry (stdin to stdout) | Writes no files; never echoes `--env` values in errors |
+| Config | `mcp-lazy config wrap|reapply|unwrap|status` | Wraps, re-applies or restores one registration in a client config file | Backups and metadata are mode 0600; `--dry-run` reports field names only |
+
+Run `mcp-lazy -help` for the flags of every mode.
 
 ## Build and run
 
@@ -363,9 +400,10 @@ already connected CLI. Reconnect the client to use the new registration.
 - Linux amd64 has been tested. macOS process-group and configuration-lock code is
   provided but has not passed real-machine acceptance. Other platforms are
   untested, only stop the direct process, and do not support config writes.
-- Aiterm must use `idle-stop=0`. Full deployment remains gated on delivery tests
-  and a verified wake/recovery predicate. Approval Box's independent daemon must
-  continue to be started and recovered by its existing setup.
+- Aiterm must use `idle-stop=0`. A server that does background work needs a
+  verified wake/recovery predicate before it is deployed behind the relay.
+  Approval Box's independent daemon must continue to be started and recovered by
+  its existing setup.
 - Cached initialization entries are still partitioned by protocol version;
   the file key uses the command and file metadata. Client-dependent or
   environment-dependent listings need separate cache directories until richer
