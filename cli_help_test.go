@@ -30,9 +30,9 @@ func runCLI(t *testing.T, stdin string, args ...string) (string, string, int) {
 
 func TestHelpExitsZeroAndListsEverySubcommand(t *testing.T) {
 	for _, args := range [][]string{{"-help"}, {"--help"}, {"-h"}, {"help"}} {
-		out, _, code := runCLI(t, "", args...)
-		if code != 0 || !strings.Contains(out, "wrap-entry") || !strings.Contains(out, "config wrap|reapply|unwrap|status") {
-			t.Fatalf("%v: code %d out %q", args, code, out)
+		out, errOut, code := runCLI(t, "", args...)
+		if code != 0 || errOut != "" || !strings.Contains(out, "wrap-entry") || !strings.Contains(out, "config wrap|reapply|unwrap|status") {
+			t.Fatalf("%v: code %d out %q err %q", args, code, out, errOut)
 		}
 	}
 	for _, args := range [][]string{{"wrap-entry", "-help"}, {"config", "--help"}, {"config", "help"}, {"config", "wrap", "-h"}, {"help", "config"}, {"help", "wrap-entry"}} {

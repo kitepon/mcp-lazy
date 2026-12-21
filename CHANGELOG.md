@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.4.2
+
+- Help (`-help`, `help`, `config -help`, `wrap-entry -help`) prints usage to stdout and exits 0; usage lists `wrap-entry` and `config`.
+- `config`, `wrap-entry` and `--check` name the real reason for a rejected invocation and never echo an `--env` value.
+- The relay-executable check no longer requires POSIX execute bits on Windows.
+- Public documentation scrubbed of internal names; Japanese README, architecture diagram, security, contributing and changelog added; MIT license.
+
+## 0.4.1
+
+- A client that leaves while the handshake or a first-page listing is pending no longer discards it: the server is kept until the answer is recorded (bounded by `-start-timeout`), so the next client is served from the cache.
+
+## 0.4.0
+
+- Adds the pure `wrap-entry --json` transform for callers that own their configuration files.

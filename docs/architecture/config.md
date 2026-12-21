@@ -31,7 +31,7 @@ legacy metadata. The old config wrap/unwrap API stays available to other users.
 
 ## Pure command flow
 
-1. Caller (BellTeam or another registrar) owns the direct stdio entry and sends
+1. The caller (a registrar) owns the direct stdio entry and sends
    it to `mcp-lazy wrap-entry --json [--relay PATH] [--env MCP_LAZY_NAME=value]`.
 2. Parse flags using existing `envFlags` rules (last repeated override wins).
    Relay defaults to this executable, resolves to an absolute path, and must be
@@ -49,7 +49,7 @@ legacy metadata. The old config wrap/unwrap API stays available to other users.
    return nonzero and generic stderr without entry/env values. The caller keeps
    its current config and can retry with a corrected direct entry. Successful
    conversion creates no registration metadata and has no unwrap/reapply state.
-6. BellTeam validates the result and persists through the CLI's public interface
+6. The registrar validates the result and persists through the CLI's public interface
    or its one atomic writer. Configuration persistence and live CLI uptake are
    external completion boundaries.
 

@@ -143,9 +143,12 @@ func main() {
 	wakeCommand := fs.String("wake-command", "", "JSON argv of a predicate: exit 0 wakes, 1 sleeps, other exits are errors")
 	wakeInterval := fs.Duration("wake-interval", 5*time.Second, "interval between wake predicate checks")
 	wakeTimeout := fs.Duration("wake-timeout", time.Second, "maximum duration of one wake predicate")
+	usageToStderr := fs.Usage
+	fs.Usage = func() {} // parseFlags prints help to stdout and errors with their reason
 	if code, done := parseFlags(fs, os.Args[1:], usageText); done {
 		os.Exit(code)
 	}
+	fs.Usage = usageToStderr
 	fs.SetOutput(os.Stderr)
 	if *showVersion {
 		fmt.Println("mcp-lazy", version)
