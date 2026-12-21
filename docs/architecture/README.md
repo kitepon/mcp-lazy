@@ -1,19 +1,18 @@
 # mcp-lazy architecture
 
 Canonical function and data-flow map for public main. The pure entry
-transformation is described in [registration](config.md). The held function-map and storage candidates
-are not dependencies of this version. Tables below are the diagram source.
+transformation is described in [registration](config.md). Tables below are the diagram source.
 
 ## Functions and ownership
 
 | Responsibility | Entry and implementation | Owned state / public connection |
 | --- | --- | --- |
-| Dispatch | `main.go:main` | Parses argv; dispatches `config`, `wrap-entry`, `--check`, or stdio relay. `wrap-entry` dispatch precedes relay env parsing. Help (`-help`, `help`, `config -help`, `wrap-entry -help`) and flag diagnostics are shared in `cli_help.go`: help prints usage to stdout with exit 0, a rejected invocation prints its real reason to stderr with exit 2 and never echoes an `--env` value. |
+| Dispatch | `main.go:main` | Parses argv; dispatches `config`, `wrap-entry`, `--check`, or stdio relay. `wrap-entry` dispatch precedes relay env parsing. `--log-file` that cannot be opened exits 2 before the server starts. Help (`-help`, `help`, `config -help`, `wrap-entry -help`) and flag diagnostics are shared in `cli_help.go`: help prints usage to stdout with exit 0, a rejected invocation prints its real reason to stderr with exit 2 and never echoes an `--env` value. |
 | Registration | [config.md](config.md), `config.go`, `config_json.go`, `config_toml.go`, `wrap_entry.go` | One entry transform in memory, or explicit legacy config transaction. The caller owns files when using `wrap-entry`. |
 | MCP routing | `main.go:relay.run/fromClient/fromChild/forward/handshakeDone/pendingLearn/detachClient` | One event loop owns client/child request IDs, startup queues, initialization and pending listings. Client stdio connects through a direct child to an external MCP server. When the client leaves (stdin EOF or shutdown signal) while the handshake or a plain listing is still pending (`pendingLearn`), the loop stops writing to the client (`detachClient`) and keeps the child until the answer is recorded, the child exits, a second signal arrives, or `-start-timeout` expires; then the child is stopped as usual. |
 | Child lifecycle | `main.go:startChild/stopChild/childExited`, `process_unix.go`, `process_other.go` | Child channels and startup/idle timers belong to the relay. Unix uses a process group. EOF/TERM/KILL reaps the child; new requests can start it again. Failed old tool calls are not replayed. |
 | Wake predicate | `wake.go:launchWakeProbe/stopWakeProbe` | One external argv probe at a time, inherited env/cwd, bounded deadline, discarded output. Exit 0 wakes; exit 1/error sleeps until a later probe/request. |
-| Cache | `main.go:cacheKey/loadCache/saveCache/learn/learnEarly/verifyList` | argv/executable fingerprint identifies private JSON cache; protocol initialization/listings and pre-initialize discovery live in memory. Temp then rename saves it. Missing/invalid cache is relearned. |
+| Cache | `main.go:cacheKey/loadCache/saveCache/learn/learnEarly/verifyList` | argv/executable fingerprint identifies private JSON cache; protocol initialization/listings and pre-initialize discovery live in memory. Temp then rename saves it. Missing/invalid cache is relearned. `persistCache` reports the first save failure on stderr and in the log and keeps relaying. With no cache directory (no `--cache-dir` and no user cache directory) the relay runs uncached after one warning and `--check` exits 2; there is no shared temporary-directory fallback. |
 | Inspection | `check.go:runCheck` | Starts the server under one deadline, checks discovery/init/list pages, stops child, commits cache, emits JSON report. Failure keeps prior cache. |
 | Verification and supply | `*_test.go`, `tools/real-stdio-smoke.mjs`, `tools/stdio-smoke-products.mjs`, README build | Isolated tests build the executable. Product fixtures own isolated server state. The maintainer supplies the source and a fixed binary; deploying and registering it belongs to the registrar or host that embeds it. |
 
