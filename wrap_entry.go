@@ -24,14 +24,19 @@ func wrapEntryChanges(command string, args []string, relay string, managed envFl
 
 func wrapEntryCommand(args []string) int {
 	fs := flag.NewFlagSet("wrap-entry", flag.ContinueOnError)
-	// Flag errors may contain the supplied env value; keep diagnostics value-free.
-	fs.SetOutput(io.Discard)
 	jsonMode := fs.Bool("json", false, "read one entry from stdin and write JSON to stdout")
 	relay := fs.String("relay", "", "relay executable (default: this executable)")
 	managed := envFlags{}
 	fs.Var(managed, "env", "MCP_LAZY_NAME=value; repeat to set relay options")
-	if err := fs.Parse(args); err != nil || !*jsonMode || fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: mcp-lazy wrap-entry --json [--relay PATH] [--env MCP_LAZY_NAME=value]")
+	if code, done := parseFlags(fs, args, wrapEntryUsage); done {
+		return code
+	}
+	if !*jsonMode || fs.NArg() != 0 {
+		reason := "--json is required"
+		if *jsonMode {
+			reason = "unexpected extra argument"
+		}
+		fmt.Fprintf(os.Stderr, "mcp-lazy: %s\n\n%s", reason, wrapEntryUsage)
 		return 2
 	}
 	var err error
@@ -47,7 +52,7 @@ func wrapEntryCommand(args []string) int {
 		fmt.Fprintln(os.Stderr, "mcp-lazy: invalid relay path")
 		return 2
 	}
-	if info, err := os.Stat(*relay); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	if !executableFile(*relay) {
 		fmt.Fprintln(os.Stderr, "mcp-lazy: relay binary must be an existing executable file")
 		return 2
 	}

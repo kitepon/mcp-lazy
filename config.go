@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -47,33 +48,52 @@ type registration struct {
 
 func configCommand(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: mcp-lazy config wrap|reapply|unwrap|status [flags]")
+		fmt.Fprint(os.Stderr, "mcp-lazy: missing config action\n\n", configUsage)
 		return 2
 	}
 	action := args[0]
-	if action != "wrap" && action != "reapply" && action != "unwrap" && action != "status" {
-		fmt.Fprintln(os.Stderr, "mcp-lazy: unknown config action")
+	switch action {
+	case "-h", "-help", "--help", "help":
+		fmt.Print(configUsage)
+		return 0
+	case "wrap", "reapply", "unwrap", "status":
+	default:
+		fmt.Fprintf(os.Stderr, "mcp-lazy: unknown config action %q (use wrap, reapply, unwrap or status)\n\n%s", action, configUsage)
 		return 2
 	}
 	fs := flag.NewFlagSet("config "+action, flag.ContinueOnError)
 	client := fs.String("client", "", "claude/cursor for JSON, codex/grok for TOML")
 	config := fs.String("file", "", "explicit client configuration file")
 	server := fs.String("server", "", "one existing stdio server registration")
-	stateDir := fs.String("state-dir", "", "persistent registration metadata and backups directory")
+	stateDir := fs.String("state-dir", "", "persistent registration metadata and backups directory (default: <user config dir>/mcp-lazy/registrations)")
 	relayPath := fs.String("relay", "", "absolute relay binary (default: this executable)")
 	dryRun := fs.Bool("dry-run", false, "report changed field names without writing files or revealing values")
 	recover := fs.Bool("recover", false, "unwrap a recognizable relay without saved metadata; preserve env")
 	managed := envFlags{}
 	fs.Var(managed, "env", "MCP_LAZY_NAME=value; repeat to set relay options")
-	if err := fs.Parse(args[1:]); err != nil {
-		return 2
+	if code, done := parseFlags(fs, args[1:], configUsage); done {
+		return code
 	}
 	if *recover && action != "unwrap" {
 		fmt.Fprintln(os.Stderr, "mcp-lazy: --recover is only supported for config unwrap")
 		return 2
 	}
-	if fs.NArg() != 0 || *config == "" || *server == "" || (*client != "claude" && *client != "cursor" && *client != "codex" && *client != "grok") {
-		fmt.Fprintln(os.Stderr, "mcp-lazy: --client, --file and --server are required")
+	if fs.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "mcp-lazy: unexpected extra argument; give flag values as --flag value")
+		return 2
+	}
+	var missing []string
+	for _, f := range []struct{ name, value string }{{"--client", *client}, {"--file", *config}, {"--server", *server}} {
+		if f.value == "" {
+			missing = append(missing, f.name)
+		}
+	}
+	if len(missing) > 0 {
+		fmt.Fprintf(os.Stderr, "mcp-lazy: missing required flag(s): %s\n", strings.Join(missing, ", "))
+		return 2
+	}
+	if *client != "claude" && *client != "cursor" && *client != "codex" && *client != "grok" {
+		fmt.Fprintf(os.Stderr, "mcp-lazy: unsupported --client %q (use claude, cursor, codex or grok)\n", *client)
 		return 2
 	}
 	path, err := filepath.Abs(*config)
@@ -81,6 +101,10 @@ func configCommand(args []string) int {
 		path, err = filepath.EvalSymlinks(path)
 	}
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "mcp-lazy: configuration file does not exist")
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, "mcp-lazy: configuration file is not accessible")
 		return 1
 	}
@@ -110,7 +134,7 @@ func configCommand(args []string) int {
 		return 2
 	}
 	if action == "wrap" || action == "reapply" {
-		if info, err := os.Stat(*relayPath); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		if !executableFile(*relayPath) {
 			fmt.Fprintln(os.Stderr, "mcp-lazy: relay binary must be an existing executable file")
 			return 2
 		}

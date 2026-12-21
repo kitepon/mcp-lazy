@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "0.4.1"
+const version = "0.4.2"
 
 // cacheSchema changes whenever the cache file layout changes.
 const cacheSchema = 1
@@ -125,9 +125,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "config" {
 		os.Exit(configCommand(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "help" {
+		os.Exit(helpCommand(os.Args[2:]))
+	}
 	fs := flag.NewFlagSet("mcp-lazy", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: mcp-lazy [flags] -- <command> [args...]\n\nflags:\n")
+		fmt.Fprint(os.Stderr, usageText, "\nflags:\n")
 		fs.PrintDefaults()
 	}
 	cacheDir := fs.String("cache-dir", "", "directory for the recorded handshake (default: the user cache directory)")
@@ -140,9 +143,10 @@ func main() {
 	wakeCommand := fs.String("wake-command", "", "JSON argv of a predicate: exit 0 wakes, 1 sleeps, other exits are errors")
 	wakeInterval := fs.Duration("wake-interval", 5*time.Second, "interval between wake predicate checks")
 	wakeTimeout := fs.Duration("wake-timeout", time.Second, "maximum duration of one wake predicate")
-	if err := fs.Parse(os.Args[1:]); err != nil {
-		os.Exit(2)
+	if code, done := parseFlags(fs, os.Args[1:], usageText); done {
+		os.Exit(code)
 	}
+	fs.SetOutput(os.Stderr)
 	if *showVersion {
 		fmt.Println("mcp-lazy", version)
 		return
@@ -186,6 +190,7 @@ func main() {
 	}
 	command := fs.Args()
 	if len(command) == 0 {
+		fmt.Fprintln(os.Stderr, "mcp-lazy: missing server command; put it after the flags: mcp-lazy [flags] -- <command> [args...]")
 		fs.Usage()
 		os.Exit(2)
 	}
