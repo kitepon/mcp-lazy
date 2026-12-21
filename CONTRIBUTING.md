@@ -4,7 +4,7 @@ Thanks for helping. mcp-lazy is a small tool; changes should stay small and keep
 
 ## Setup
 
-- Go 1.27.1 (pinned by the `toolchain` line in `go.mod`).
+- Go 1.27.1. `go.mod` sets it as the minimum (`toolchain go1.27.1`); CI and the release build pin it exactly with `GOTOOLCHAIN=go1.27.1`, so use the same setting to reproduce them.
 - `go build -o mcp-lazy .` builds the relay.
 
 ## Before you open a pull request

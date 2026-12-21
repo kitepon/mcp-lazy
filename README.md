@@ -63,7 +63,7 @@ To reproduce the distributed Linux amd64 executable, use a clean checkout of
 the release commit, Go 1.27.1, and these exact options:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags '-s -w' -o mcp-lazy .
+GOTOOLCHAIN=go1.27.1 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags '-s -w' -o mcp-lazy .
 ./mcp-lazy /absolute/path/to/node /absolute/path/to/server.mjs
 ```
 
@@ -268,8 +268,6 @@ run repeatedly. Product-specific delivery ownership and recovery remain the
 predicate's responsibility; a matching condition alone does not prove delivery.
 
 ## Aiterm integration
-
-Facts below were checked against the Aiterm source (0.70.x), not against an older agreement.
 
 - **Registration recognition.** `aiterm-setup` keeps a registration whose `command` is an executable whose basename starts with `mcp-lazy` (ignoring case) and whose `args` wrap the direct command and arguments. Relay flags before `--` are allowed. It does not rewrite such a registration back to the direct one. Name the relay binary with that prefix (for example `mcp-lazy`, `mcp-lazy-0.4.2` or `mcp-lazy.exe`); an alias with another name is treated as an ordinary command. Aiterm never creates a relay registration; the registrar does.
 - **No process counting.** Since Aiterm 0.70.44, a seat's own work is only what runs under the harness's own command-execution shell. MCP servers and relays are not counted, so the relay's name and parent-child layout do not affect whether a seat can close.
