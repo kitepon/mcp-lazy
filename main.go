@@ -99,6 +99,8 @@ type relay struct {
 	cmd         *exec.Cmd
 	childIn     io.WriteCloser
 	childWrites chan []byte
+	outbox      [][]byte // lines for the server not yet handed to the writer; owned by the event loop
+	outboxBytes int
 	writeErrors chan error
 	writeStop   chan struct{}
 	stopping    bool
@@ -450,8 +452,15 @@ func (r *relay) run(stdin io.Reader) int {
 			r.stopChild()
 			return 0
 		}
+		in := clientLines
+		if r.backlogged() {
+			in = nil
+		}
+		sendCh, sendLine := r.nextWrite()
 		select {
-		case line, ok := <-clientLines:
+		case sendCh <- sendLine:
+			r.wrote()
+		case line, ok := <-in:
 			if !ok {
 				clientLines = nil
 				continue
@@ -758,6 +767,7 @@ func (r *relay) startChild(replayHandshake bool) error {
 	r.cmd, r.childIn, r.running = cmd, stdin, true
 	r.discardChild = false
 	r.childWrites = make(chan []byte, 64)
+	r.outbox, r.outboxBytes = nil, 0
 	r.writeErrors = make(chan error, 1)
 	r.writeStop = make(chan struct{})
 	writes, errors, quit := r.childWrites, r.writeErrors, r.writeStop
@@ -817,14 +827,37 @@ func (r *relay) writeChild(line []byte) {
 	if r.childIn == nil || r.stopping {
 		return
 	}
-	// A child that does not read stdin must not block the startup timer.
+	// The event loop hands the queue to the writer through a select arm, so a child that
+	// does not read stdin never blocks the loop or the startup timer, and no request is dropped.
 	copy := append(append([]byte{}, line...), '\n')
-	select {
-	case r.childWrites <- copy:
-	default:
-		r.failInflight("mcp-lazy: server input queue is full")
-		r.discardChild = true
-		r.stopChild()
+	r.outbox = append(r.outbox, copy)
+	r.outboxBytes += len(copy)
+}
+
+// outboxHigh is the backlog at which the relay stops reading the client, as a full pipe would.
+const (
+	outboxHighLines = 4096
+	outboxHighBytes = 8 << 20
+)
+
+func (r *relay) backlogged() bool {
+	return len(r.outbox) >= outboxHighLines || r.outboxBytes >= outboxHighBytes
+}
+
+// nextWrite is the select arm that feeds the writer: both are nil while there is nothing to send.
+func (r *relay) nextWrite() (chan<- []byte, []byte) {
+	if len(r.outbox) == 0 || r.childWrites == nil {
+		return nil, nil
+	}
+	return r.childWrites, r.outbox[0]
+}
+
+func (r *relay) wrote() {
+	r.outboxBytes -= len(r.outbox[0])
+	r.outbox[0] = nil
+	r.outbox = r.outbox[1:]
+	if len(r.outbox) == 0 {
+		r.outbox = nil
 	}
 }
 
@@ -1016,6 +1049,7 @@ func (r *relay) childExited(err error) {
 		r.writeStop = nil
 	}
 	r.childWrites, r.writeErrors = nil, nil
+	r.outbox, r.outboxBytes = nil, 0
 	r.running, r.starting, r.cmd, r.childIn = false, false, nil, nil
 	r.queue = nil
 	r.checkIDs = map[string]string{}
@@ -1042,6 +1076,17 @@ func (r *relay) stopChild() {
 	defer func() { r.stopping = false }()
 	r.endStartup()
 	cmd := r.cmd
+	// Hand over what the writer can still take, then the end marker, so a graceful stop
+	// delivers the queued lines; a writer that is not reading gets its pipe closed.
+	for len(r.outbox) > 0 {
+		select {
+		case r.childWrites <- r.outbox[0]:
+			r.wrote()
+			continue
+		default:
+		}
+		break
+	}
 	select {
 	case r.childWrites <- nil:
 	default:

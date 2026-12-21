@@ -49,7 +49,10 @@ func (r *relay) runCheck() error {
 		payload := []byte(`{"jsonrpc":"2.0","id":"` + id + `","method":` + string(quotedMethod) + `,"params":` + string(arguments) + `}`)
 		r.writeChild(payload)
 		for {
+			sendCh, sendLine := r.nextWrite()
 			select {
+			case sendCh <- sendLine:
+				r.wrote()
 			case line := <-r.childLines:
 				var m message
 				if json.Unmarshal(line, &m) != nil {

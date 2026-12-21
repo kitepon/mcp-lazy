@@ -183,6 +183,9 @@ func fakeServer() {
 				if p.Name == "slow" {
 					time.Sleep(400 * time.Millisecond)
 				}
+				if delay, _ := strconv.Atoi(os.Getenv("FAKE_CALL_DELAY_MS")); delay > 0 {
+					time.Sleep(time.Duration(delay) * time.Millisecond)
+				}
 				cwd, _ := os.Getwd()
 				text, _ := json.Marshal("env=" + os.Getenv("FAKE_SEAT") + " cwd=" + cwd)
 				send(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":{"content":[{"type":"text","text":` + string(text) + `}],"_meta":{"threadId":"reply-thread","nested":[1,true]}},"extension":"retained"}`)
