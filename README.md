@@ -67,7 +67,7 @@ GOTOOLCHAIN=go1.27.5 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=fa
 ./mcp-lazy /absolute/path/to/node /absolute/path/to/server.mjs
 ```
 
-The reference SHA-256 of that executable is `f770603984ddc8cdc1cee185195cc3a0e6300ecd27417b3b616e6adc71df5d53` (0.4.2, Go 1.27.5); a change to the source or to the Go version changes it.
+The reference SHA-256 of that executable is `59d51f03e3dc2f0c7ee15f663b69a8049f171313882d6e6831e120b5bb8a0359` (0.4.2, Go 1.27.5); a change to the source or to the Go version changes it.
 
 Put the relay in the existing MCP registration's `command`, and put the original
 command before the original arguments in `args`. Keep the server's registration
