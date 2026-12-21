@@ -4,8 +4,8 @@ A small stdio MCP relay that starts the real server when it is needed. Recorded
 initialization and listings let unused servers stay asleep. Once started, the
 server stays alive by default, preserving its in-memory session state.
 
-Version 0.4.1 is a Linux trial build. Real-client acceptance for this version is
-pending. A license has not been selected yet.
+Version 0.4.1. Linux amd64 is the tested platform; macOS and Windows are
+cross-built only (see Platform limits). License: MIT.
 
 Source: https://github.com/kitepon/mcp-lazy
 
@@ -346,7 +346,7 @@ a write between the final check and rename can still be lost. An offline editing
 window is required for safe use. This command does not monitor files or restart an
 already connected CLI. Reconnect the client to use the new registration.
 
-## Trial limitations
+## Platform limits
 
 - Linux amd64 has been tested. macOS process-group and configuration-lock code is
   provided but has not passed real-machine acceptance. Other platforms are
