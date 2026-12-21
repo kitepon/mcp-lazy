@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml/badge.svg)](https://github.com/kitepon/mcp-lazy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/kitepon/mcp-lazy)](LICENSE)
-![Go 1.27.1](https://img.shields.io/badge/Go-1.27.1-00ADD8)
+![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8)
 
 **English** · [日本語](README.ja.md)
 
@@ -51,7 +51,7 @@ Run `mcp-lazy -help` for the flags of every mode.
 
 ## Build and run
 
-Requires Go 1.27.1. TOML configuration editing uses
+Requires Go 1.27.5. TOML configuration editing uses
 `github.com/pelletier/go-toml/v2` v2.4.3, pinned in `go.mod` and `go.sum`.
 The relay does not require a Go runtime or contact the network at runtime.
 
@@ -60,12 +60,14 @@ For a local build, run `go build -o mcp-lazy .` and check a server with
 Run `mcp-lazy -help` for the four modes (relay, `--check`, `wrap-entry`, `config`).
 
 To reproduce the distributed Linux amd64 executable, use a clean checkout of
-the release commit, Go 1.27.1, and these exact options:
+the release commit, Go 1.27.5, and these exact options:
 
 ```sh
-GOTOOLCHAIN=go1.27.1 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags '-s -w' -o mcp-lazy .
+GOTOOLCHAIN=go1.27.5 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags '-s -w' -o mcp-lazy .
 ./mcp-lazy /absolute/path/to/node /absolute/path/to/server.mjs
 ```
+
+The reference SHA-256 of that executable is `f770603984ddc8cdc1cee185195cc3a0e6300ecd27417b3b616e6adc71df5d53` (0.4.2, Go 1.27.5); a change to the source or to the Go version changes it.
 
 Put the relay in the existing MCP registration's `command`, and put the original
 command before the original arguments in `args`. Keep the server's registration
